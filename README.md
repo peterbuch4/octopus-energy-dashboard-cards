@@ -69,7 +69,7 @@ There are two optional ways to populate the chart:
    2026-03-15, 90.00
    ```
 
-   Positive amounts are credit; negative amounts are debit. The example values are fictional. Your private statement history is stored in your own dashboard configuration, not in this repository. To retain a permanent monthly statement history, append the closing balance and date when each new bill arrives. The current live balance always updates automatically and moves into the next month, but the card does not automatically save it as a new permanent monthly statement entry.
+   Positive amounts are credit; negative amounts are debit. A `£` sign and thousands separators are accepted (`-£1,234.50`); a comma as the decimal point (`25,00`) is not. If a row can't be read, the card names its line number. The example values are fictional. Your private statement history is stored in your own dashboard configuration, not in this repository. To retain a permanent monthly statement history, append the closing balance and date when each new bill arrives. The current live balance always updates automatically and moves into the next month, but the card does not automatically save it as a new permanent monthly statement entry.
 
 2. Select the integration's optional account balance events entity (similar to `event.octopus_energy_a_example_account_balance_events`) if available. Its recent transaction list contains posted dates and reported `balance_after` values. The card uses the latest transaction balance for each date, and does not calculate or infer it from transaction amounts. This source currently provides a limited number of recent transactions rather than a complete statement archive. Enable the entity in the integration if necessary.
 
@@ -129,7 +129,7 @@ Replace the example entity IDs, debit amount and statement dates/values. Leave u
 
 Choose entities from your own account. The card uses the joined events (not invitations) to count sessions by the month of their start and sum reported awarded points. Figures reflect events retained by the integration, not a separate permanent rewards ledger. Pending or unreconciled rewards can cause totals to change.
 
-The card chooses an ongoing event before the next future event. It distinguishes booked Weekend Happy Hours from regional Power Ups using the event code: null for a booked Happy Hour, a nonempty code for a regional event. Invalid timestamps or ambiguous event codes are not guessed. Free electricity availability is subject to your actual event terms.
+The card chooses an ongoing event before the next future event. The integration's Power Up events list combines sessions joined through Octoplus, which always have no event code, with regional sessions from its free electricity feed, which have a code. The card treats a session without a code as a booked Weekend Happy Hour only when it falls on a Saturday or Sunday and doesn't overlap a coded regional session; everything else is shown as a regional Power Up. Events with invalid timestamps or no code field are not guessed. Free electricity availability is subject to your actual event terms.
 
 Select the newer Power Down events entity when available. The Saving Session event entity is supported for older installations. The token sensor is preferred; the old Happy Hours sensor can provide an optional two-token-per-session estimate or a token-balance attribute. Actual booking token costs can vary, so the card does not present a fixed number of available bookings.
 

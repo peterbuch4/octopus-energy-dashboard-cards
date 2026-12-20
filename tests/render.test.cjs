@@ -11,6 +11,14 @@ assert.ok(account.shadowRoot.innerHTML.includes("£720.00"));
 assert.ok(account.shadowRoot.innerHTML.includes("IN CREDIT"));
 assert.ok(account.shadowRoot.innerHTML.includes("&lt;img"));
 assert.ok(!account.shadowRoot.innerHTML.includes("<img onerror"));
+// Unrelated state changes must not rebuild the card.
+const before=account.shadowRoot.innerHTML;account.shadowRoot.innerHTML="kept";
+account.hass={states:{"sensor.test":account._hass.states["sensor.test"],"light.kitchen":{state:"on"}},config:{time_zone:"Europe/London"}};
+assert.equal(account.shadowRoot.innerHTML,"kept");
+account.hass={states:{"sensor.test":{state:"-12.00"}},config:{time_zone:"Europe/London"}};
+assert.ok(account.shadowRoot.innerHTML.includes("IN DEBIT"));
+account.setConfig({balance_entity:"sensor.test",statement_history:"2025-01-01, 10\nbad row"});
+assert.ok(account.shadowRoot.innerHTML.includes("statement row 2."));
 const reward=new (registry.get("octoplus-rewards-card"))();
 reward.setConfig({points_entity:"sensor.points",tokens_entity:"sensor.tokens"});
 reward.hass={states:{"sensor.points":{state:"1250"},"sensor.tokens":{state:"6"}},config:{}};
@@ -24,6 +32,11 @@ assert.ok(editor.shadowRoot.innerHTML.includes("Add direct debit amount here"));
 assert.ok(editor.shadowRoot.innerHTML.includes("2026-01-01, -23.45"));
 assert.ok(editor.shadowRoot.innerHTML.includes("sensor.other"));
 assert.ok(!editor.shadowRoot.innerHTML.includes("<img onerror"));
+// The config echo from Home Assistant does not rebuild the editor.
+let events=0;editor.dispatchEvent=()=>{events++;};editor.update("title","Mine");
+editor.shadowRoot.innerHTML="kept";editor.shadowRoot.children=[1];editor.setConfig({...editor._config});
+assert.equal(events,1);assert.equal(editor.shadowRoot.innerHTML,"kept");
+editor.setConfig({...editor._config,title:"Changed elsewhere"});assert.notEqual(editor.shadowRoot.innerHTML,"kept");
 const rewardEditor=reward.constructor.getConfigElement();
 rewardEditor.setConfig({points_entity:"sensor.points"});
 rewardEditor.hass={states:{"sensor.points":{state:"20",attributes:{friendly_name:"Points"}}}};

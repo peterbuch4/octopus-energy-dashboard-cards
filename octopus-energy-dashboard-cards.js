@@ -12,29 +12,38 @@ const unavailable=e=>!e||["unknown","unavailable","none",""].includes(String(e.s
 const pounds=n=>Number.isFinite(n)?(n<0?"-":"")+"£"+Math.abs(n).toFixed(2):"—";
 const count=n=>Number.isFinite(n)?n.toLocaleString("en-GB"):"—";
 const fmt=(d,opts,tz)=>{try{return new Intl.DateTimeFormat("en-GB",{...opts,...(tz?{timeZone:tz}:{})}).format(d);}catch{return new Intl.DateTimeFormat("en-GB",opts).format(d);}};
-const monthKey=(d,tz)=>{try{const p=new Intl.DateTimeFormat("en-GB",{year:"numeric",month:"2-digit",...(tz?{timeZone:tz}:{})}).formatToParts(d);return p.find(x=>x.type==="year").value+"-"+p.find(x=>x.type==="month").value;}catch{return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}};
-const dateKey=(d,tz)=>{try{const p=new Intl.DateTimeFormat("en-GB",{year:"numeric",month:"2-digit",day:"2-digit",...(tz?{timeZone:tz}:{})}).formatToParts(d);return ["year","month","day"].map(k=>p.find(x=>x.type===k).value).join("-");}catch{return dateKey(d,"UTC");}};
+const validDate=d=>d instanceof Date&&Number.isFinite(+d);
+const monthKey=(d,tz)=>{if(!validDate(d))return null;try{const p=new Intl.DateTimeFormat("en-GB",{year:"numeric",month:"2-digit",...(tz?{timeZone:tz}:{})}).formatToParts(d);return p.find(x=>x.type==="year").value+"-"+p.find(x=>x.type==="month").value;}catch{return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}};
+// Invalid dates return null; an unknown time zone falls back to UTC without recursing.
+const dateKey=(d,tz)=>{if(!validDate(d))return null;try{const p=new Intl.DateTimeFormat("en-GB",{year:"numeric",month:"2-digit",day:"2-digit",...(tz?{timeZone:tz}:{})}).formatToParts(d);return ["year","month","day"].map(k=>p.find(x=>x.type===k).value).join("-");}catch{return d.toISOString().slice(0,10);}};
 const parseDateKey=s=>{
   if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;
   const d=new Date(s+"T00:00:00Z");
   return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s?d:null;
 };
+// Accepts "25.00", "-£50", "£1,234.50"; rejects ambiguous forms such as "25,00".
+const parseAmount=v=>typeof v==="string"?numeric(v.replace(/[£\s]/g,"").replace(/,(?=\d{3}(?:\D|$))/g,"")):numeric(v);
 const parseHistory=raw=>{
-  if(raw==null||raw==="")return {points:[],error:false};
-  let rows=raw;
+  if(raw==null||raw==="")return {points:[],error:false,errorRows:[]};
+  let rows=raw,lineNumbers=null;
   if(typeof raw==="string"){
-    const text=raw.trim(); if(!text)return {points:[],error:false};
-    if(text.startsWith("[")||text.startsWith("{")){try{rows=JSON.parse(text);}catch{return {points:[],error:true};}}
-    else rows=text.split(/\r?\n/).filter(line=>line.trim()).map(line=>line.split(",").map(v=>v.trim()));
+    const text=raw.trim(); if(!text)return {points:[],error:false,errorRows:[]};
+    if(text.startsWith("[")||text.startsWith("{")){try{rows=JSON.parse(text);}catch{return {points:[],error:true,errorRows:[]};}}
+    else{
+      // Split on the first separator only, so thousands separators in the amount survive.
+      const lines=raw.split(/\r?\n/).map((line,i)=>[line,i+1]).filter(([line])=>line.trim());
+      lineNumbers=lines.map(([,n])=>n);
+      rows=lines.map(([line])=>{const m=line.match(/^\s*(\d{4}-\d{2}-\d{2})\s*(?:[,;\t]|\s)\s*(.*?)\s*$/);return m?[m[1],m[2]]:[line.trim()];});
+    }
   }
   if(rows&&typeof rows==="object"&&!Array.isArray(rows))rows=Object.entries(rows);
-  if(!Array.isArray(rows))return {points:[],error:true};
-  let error=false;const points=[];
-  for(const row of rows){
-    if(!Array.isArray(row)||row.length!==2||!parseDateKey(row[0])||!Number.isFinite(numeric(row[1]))){error=true;continue;}
-    points.push({key:row[0],value:numeric(row[1]),source:"statement"});
-  }
-  return {points,error};
+  if(!Array.isArray(rows))return {points:[],error:true,errorRows:[]};
+  const points=[],errorRows=[];
+  rows.forEach((row,i)=>{
+    if(!Array.isArray(row)||row.length!==2||!parseDateKey(row[0])||!Number.isFinite(parseAmount(row[1]))){errorRows.push(lineNumbers?lineNumbers[i]:i+1);return;}
+    points.push({key:row[0],value:parseAmount(row[1]),source:"statement"});
+  });
+  return {points,error:errorRows.length>0,errorRows};
 };
 const ACCOUNT_FIELDS=[
  ["balance_entity","Account balance (£)",["sensor","input_number"],true],
@@ -64,24 +73,36 @@ function autoConfig(states,kind){
     saving_events_entity:pick("event","octoplus_power_down_events")||pick("event","octoplus_saving_session_events"),
     power_events_entity:pick("event","octoplus_power_up_events")||pick("event","octoplus_free_electricity_session_events")};
 }
+// Pick the day's closing transaction: the one that no other same-day transaction follows.
+// Transaction b follows a when |balance_after(b) - balance_after(a)| equals |amount(b)|.
+// If the chain is ambiguous, keep the integration's newest-first order.
+function endOfDay(group){
+  if(group.length===1)return group[0];
+  const follows=(b,a)=>{const amt=numeric(b.amount);return Number.isFinite(amt)&&Math.abs(Math.abs(numeric(b.balance_after)-numeric(a.balance_after))-Math.abs(amt))<0.005;};
+  const tails=group.filter(t=>!group.some(o=>o!==t&&follows(o,t)));
+  return tails.length===1?tails[0]:group[0];
+}
 function deriveAccount(states,c,now=new Date(),tz){
   const balance=numeric(state(states,c.balance_entity)), dd=nonnegative(c.monthly_direct_debit);
   const manual=parseHistory(c.statement_history);
   const today=dateKey(now,tz);
   const dates=new Map();
   const tx=prop(states,c.transactions_entity);
-  // Integration returns newest-first transactions; keep latest valid daily balance first.
+  // The integration sorts transactions by posted date only, so the order within one day is not guaranteed.
   const txs=!unavailable(tx)&&Array.isArray(tx?.attributes?.transactions)?tx.attributes.transactions:[];
+  const byDay=new Map();
   for(const t of txs){
-    if(!parseDateKey(t?.posted_date)||t.posted_date>today||!Number.isFinite(numeric(t.balance_after))||dates.has(t.posted_date))continue;
-    dates.set(t.posted_date,{key:t.posted_date,value:numeric(t.balance_after),source:"transaction"});
+    if(!parseDateKey(t?.posted_date)||t.posted_date>today||!Number.isFinite(numeric(t.balance_after)))continue;
+    if(!byDay.has(t.posted_date))byDay.set(t.posted_date,[]);
+    byDay.get(t.posted_date).push(t);
   }
+  for(const [key,group] of byDay){const t=endOfDay(group);dates.set(key,{key,value:numeric(t.balance_after),source:"transaction"});}
   // Manually entered statement snapshots take precedence on the same date.
   for(const p of manual.points)if(p.key<=today)dates.set(p.key,p);
   if(Number.isFinite(balance))dates.set(today,{key:today,value:balance,source:"live"});
   const points=[...dates.values()].sort((a,b)=>a.key.localeCompare(b.key));
   const status=!Number.isFinite(balance)?"AWAITING DATA":balance>0?"IN CREDIT":balance<0?"IN DEBIT":"BALANCED";
-  return {balance,dd,annual:Number.isFinite(dd)?dd*12:NaN,points,status,historyError:manual.error,hasStatements:manual.points.length>0,hasTransactions:points.some(p=>p.source==="transaction"),live:Number.isFinite(balance)};
+  return {balance,dd,annual:Number.isFinite(dd)?dd*12:NaN,points,status,historyError:manual.error,historyErrorRows:manual.errorRows,hasStatements:manual.points.length>0,hasTransactions:points.some(p=>p.source==="transaction"),live:Number.isFinite(balance)};
 }
 const timeValue=v=>{
   if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}T/.test(v))return NaN;
@@ -93,6 +114,23 @@ function nextEvent(list,now){
     const active=x=>timeValue(x.start)<=+now?0:1;
     return active(a)-active(b)||timeValue(a.start)-timeValue(b.start);
   })[0]||null;
+}
+// The integration's power up `events` list mixes two sources:
+// - sessions joined through Octoplus (both regional Power Ups and booked Weekend Happy Hours),
+//   which always have code null, and
+// - the community free electricity feed (regional Power Ups), which has a string code.
+// So code null alone does not mean a Weekend Happy Hour. A code-null session is treated as
+// regional when it overlaps a coded feed session or falls on a weekday; otherwise it is a
+// booked Weekend Happy Hour. Events with no code key at all stay unclassified.
+const overlaps=(a,b)=>timeValue(a.start)<timeValue(b.end)&&timeValue(b.start)<timeValue(a.end);
+const isWeekend=(e,tz)=>["Sat","Sun"].includes(fmt(new Date(e.start),{weekday:"short"},tz));
+function classifyPowerUps(events,tz){
+  const coded=events.filter(e=>typeof e.code==="string"&&e.code.trim()!=="");
+  const happy=[],regional=[...coded];
+  for(const e of events.filter(e=>e.code===null)){
+    if(!isWeekend(e,tz)||coded.some(c=>overlaps(c,e)))regional.push(e);else happy.push(e);
+  }
+  return {happy,regional};
 }
 function deriveRewards(states,c,now=new Date(),tz){
   const points=nonnegative(state(states,c.points_entity));
@@ -110,11 +148,14 @@ function deriveRewards(states,c,now=new Date(),tz){
   const monthly=uniq(joined).filter(e=>monthKey(new Date(e.start),tz)===monthKey(now,tz));
   const recorded=monthly.map(e=>nonnegative(e.rewarded_octopoints)).filter(Number.isFinite);
   const earned=savingAvailable?recorded.reduce((a,b)=>a+b,0):NaN;
+  // Only sessions that have finished can be waiting for their reward.
+  const pending=monthly.some(e=>timeValue(e.end)<=+now&&!Number.isFinite(nonnegative(e.rewarded_octopoints)));
+  const {happy,regional}=classifyPowerUps(events,tz);
   return {points,tokens,legacyHours,savingAvailable,powerAvailable,joinedCount:savingAvailable?monthly.length:NaN,earned,
-    pending:monthly.length>recorded.length,
+    pending,
     saving:nextEvent(joined,now),
-    happy:nextEvent(events.filter(e=>e.code===null),now),
-    regional:nextEvent(events.filter(e=>typeof e.code==="string"&&e.code.trim()!==""),now)};
+    happy:nextEvent(happy,now),
+    regional:nextEvent(regional,now)};
 }
 function accountChart(data){
   const ps=data.points;if(!ps.length)return '<div class="empty">Add statement balances or select the recent transactions entity to see history.</div>';
@@ -186,28 +227,39 @@ function eventRow(name,icon,colour,event,available,empty,kind,now,tz){
 class BaseCard extends HTMLElement{
  constructor(){super();this.attachShadow({mode:"open"});}
  setConfig(c){this._config={...this.constructor.defaults,...c};this.render();}
- set hass(h){this._hass=h;this.render();}
+ // Home Assistant sets hass on every state change in the whole system. Re-rendering each time
+ // rebuilt the shadow DOM, hid chart tooltips and dropped keyboard focus, so only re-render
+ // when a selected entity's state object or the time zone changed.
+ set hass(h){const old=this._hass;this._hass=h;if(this.needsRender(old,h))this.render();}
+ needsRender(old,h){
+  if(!old||!this._rendered)return true;
+  if(old.config?.time_zone!==h?.config?.time_zone)return true;
+  return this.constructor.fields.some(([k])=>{const id=this._config?.[k];return id&&old.states?.[id]!==h?.states?.[id];});
+ }
  connectedCallback(){this.render();}
  getGridOptions(){return {columns:12,rows:"auto",min_columns:6};}
  moreInfo(id){if(!id||!prop(this._hass.states,id))return;this.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:id},bubbles:true,composed:true}));}
 }
 class AccountCard extends BaseCard{
- static defaults=accountDefaults;static getStubConfig(h){return autoConfig(h?.states,ACCOUNT);}
+ static defaults=accountDefaults;static fields=ACCOUNT_FIELDS;static getStubConfig(h){return autoConfig(h?.states,ACCOUNT);}
  static getConfigElement(){return document.createElement(ACCOUNT+"-editor");}
  getCardSize(){return 4;}
+ // The live balance is plotted on today's date, so also redraw when the day changes.
+ needsRender(old,h){return super.needsRender(old,h)||dateKey(new Date(),h?.config?.time_zone)!==this._day;}
  render(){
   if(!this._config||!this._hass)return;
   const c=this._config,d=deriveAccount(this._hass.states,c,new Date(),this._hass.config?.time_zone);
+  this._day=dateKey(new Date(),this._hass.config?.time_zone);this._rendered=true;
   const color=!Number.isFinite(d.balance)?GREY:d.balance<0?RED:GREEN;
   const account=`<div class="label">Account Balance</div><div class="big" style="color:${color}">${pounds(Math.abs(d.balance))}</div><div class="balance-status" style="--status:${color}">${d.status}</div>`;
   const balanceControl=prop(this._hass.states,c.balance_entity)?`<button class="more" aria-label="Account balance more information">${account}</button>`:account;
   const source=d.hasStatements&&d.hasTransactions?"Statement and transaction balances":d.hasStatements?"Statement balances":d.hasTransactions?"Recent transaction balances":"Reported balance";
-  this.shadowRoot.innerHTML=`<style>${STYLE}</style><ha-card>${header("mdi:wallet-outline",c.title||accountDefaults.title)}<div class="account-grid"><div>${balanceControl}</div><div><div class="label">Monthly Direct Debit</div><div class="big">${pounds(d.dd)}</div><div class="detail">${Number.isFinite(d.annual)?pounds(d.annual)+" annually":"Enter amount in card editor"}</div></div></div><div class="divider"></div><div class="label chart-title">Account Balance History</div>${d.historyError?'<div class="warning">Some statement rows are invalid. Use YYYY-MM-DD, amount.</div>':""}${accountChart(d)}<div class="chart-note"><span>${source}</span><span style="color:${d.live?color:GREY}">${d.live?"● Latest reported balance":"Awaiting balance data"}</span></div></ha-card>`;
+  this.shadowRoot.innerHTML=`<style>${STYLE}</style><ha-card>${header("mdi:wallet-outline",c.title||accountDefaults.title)}<div class="account-grid"><div>${balanceControl}</div><div><div class="label">Monthly Direct Debit</div><div class="big">${pounds(d.dd)}</div><div class="detail">${Number.isFinite(d.annual)?pounds(d.annual)+" annually":"Enter amount in card editor"}</div></div></div><div class="divider"></div><div class="label chart-title">Account Balance History</div>${d.historyError?`<div class="warning">${d.historyErrorRows.length?"Couldn't read statement row"+(d.historyErrorRows.length>1?"s ":" ")+d.historyErrorRows.join(", ")+".":"Couldn't read the statement history."} Use YYYY-MM-DD, amount (for example 2026-01-15, -50.00).</div>`:""}${accountChart(d)}<div class="chart-note"><span>${source}</span><span style="color:${d.live?color:GREY}">${d.live?"● Latest reported balance":"Awaiting balance data"}</span></div></ha-card>`;
   this.shadowRoot.querySelector("button.more")?.addEventListener("click",()=>this.moreInfo(c.balance_entity));
  }
 }
 class RewardsCard extends BaseCard{
- static defaults=rewardDefaults;static getStubConfig(h){return autoConfig(h?.states,REWARDS);}
+ static defaults=rewardDefaults;static fields=REWARD_FIELDS;static getStubConfig(h){return autoConfig(h?.states,REWARDS);}
  static getConfigElement(){return document.createElement(REWARDS+"-editor");}
  getCardSize(){return 6;}
  connectedCallback(){super.connectedCallback();if(!this._timer)this._timer=setInterval(()=>this.render(),30000);}
@@ -215,16 +267,19 @@ class RewardsCard extends BaseCard{
  render(){
   if(!this._config||!this._hass)return;
   const c=this._config,now=new Date(),tz=this._hass.config?.time_zone,d=deriveRewards(this._hass.states,c,now,tz);
+  this._rendered=true;
   const tokenDetail=Number.isFinite(d.legacyHours)?count(d.legacyHours)+" at 2 tokens/session (estimate)":"Token cost varies by event";
   this.shadowRoot.innerHTML=`<style>${STYLE}</style><ha-card class="rewards">${header("mdi:gift-outline",c.title||rewardDefaults.title)}<div class="metric-grid">${metric("mdi:ticket-confirmation-outline",count(d.tokens),"Happy Hour Tokens",tokenDetail)}${metric("mdi:cash-multiple",count(d.points),"Octopoints Balance","")}${metric("mdi:lightning-bolt-outline",count(d.joinedCount),"Saving Sessions","Joined this month")}${metric("mdi:medal-outline",count(d.earned),"Points Earned",d.pending?"Reported this month · pending":"Reported this month")}</div>${eventRow("Saving Sessions","mdi:lightning-bolt-outline",PINK,d.saving,d.savingAvailable,"No joined Saving Session scheduled","saving",now,tz)}${eventRow("Weekend Happy Hour","mdi:power-plug-outline",GREEN,d.happy,d.powerAvailable,"No free hour booked","happy",now,tz)}${eventRow("Regional Power Up","mdi:battery-charging-outline",BLUE,d.regional,d.powerAvailable,"No regional Power Up scheduled","regional",now,tz)}</ha-card>`;
  }
 }
 class Editor extends HTMLElement{
  constructor(){super();this.attachShadow({mode:"open"});this._search={};}
- setConfig(c){this._config={...this.constructor.defaults,...c};this.render();}
+ // Home Assistant echoes each config-changed back through setConfig. Skip rebuilding the form for
+ // that echo so focus stays on the control the user just changed.
+ setConfig(c){const next={...this.constructor.defaults,...c},echo=this._sent!==undefined&&JSON.stringify(next)===this._sent;this._config=next;if(!echo||!this.shadowRoot.children.length)this.render();}
  set hass(h){const old=Object.keys(this._hass?.states||{}).join("|");this._hass=h;if(old!==Object.keys(h?.states||{}).join("|")||!this.shadowRoot.children.length)this.render();}
  connectedCallback(){this.render();}
- update(k,v){this._config={...this._config,[k]:v,type:"custom:"+this.constructor.kind};this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:{...this._config}},bubbles:true,composed:true}));}
+ update(k,v){this._config={...this._config,[k]:v,type:"custom:"+this.constructor.kind};this._sent=JSON.stringify(this._config);this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:{...this._config}},bubbles:true,composed:true}));}
  options(key,domains,search=""){
   const selected=this._config[key]||"",q=search.trim().toLowerCase(),entities=Object.entries(this._hass?.states||{}).filter(([id,e])=>domains.includes(id.split(".")[0])&&(!q||(id+" "+(e.attributes?.friendly_name||"")).toLowerCase().includes(q))).sort(([a],[b])=>a.localeCompare(b));
   if(selected&&!entities.some(([id])=>id===selected))entities.unshift([selected,this._hass?.states[selected]]);
@@ -248,5 +303,5 @@ class RewardsEditor extends Editor{static defaults=rewardDefaults;static kind=RE
 for(const [tag,cls] of [[ACCOUNT,AccountCard],[REWARDS,RewardsCard],[ACCOUNT+"-editor",AccountEditor],[REWARDS+"-editor",RewardsEditor]])if(!customElements.get(tag))customElements.define(tag,cls);
 window.customCards=window.customCards||[];
 for(const item of [{type:ACCOUNT,name:"Octopus Account",description:"Account balance, direct debit and balance history.",preview:true},{type:REWARDS,name:"Octoplus Rewards",description:"Octopoints, Happy Hour tokens and energy events.",preview:true}])if(!window.customCards.some(c=>c.type===item.type))window.customCards.push(item);
-if(typeof module!=="undefined"&&module.exports)module.exports={deriveAccount,deriveRewards,parseHistory,autoConfig,nextEvent,dateKey,monthKey,accountChart,numeric};
+if(typeof module!=="undefined"&&module.exports)module.exports={deriveAccount,deriveRewards,parseHistory,parseAmount,autoConfig,nextEvent,classifyPowerUps,endOfDay,dateKey,monthKey,accountChart,numeric};
 })();
