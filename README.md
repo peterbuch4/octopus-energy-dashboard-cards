@@ -39,7 +39,7 @@ The cards are read-only. They do not connect to Octopus directly, modify a direc
 4. Edit a dashboard and choose **Add card**.
 5. Add **Octopus Account** and/or **Octoplus Rewards**. Install the repository only once; both cards are provided by the same JavaScript resource.
 
-This is a custom repository, not currently listed in the default catalogue. The author has installed it in Home Assistant and confirmed that both cards display live account/rewards data. The account balance, direct debit, annual payment, manual statement history and live rewards have been checked. The v1.0.2 refresh fix was tested on an iPhone with four Account card instances in one dashboard; optional transaction-history population still awaits live confirmation.
+This is a custom repository, not currently listed in the default catalogue. The author has installed it in Home Assistant and confirmed that both cards display live account/rewards data. The account balance, direct debit, annual payment, manual statement history and live rewards have been checked. The author also verified live transaction-history display. During mobile and desktop scroll testing, a fixed-height Account card layout eliminated the observed scroll jumps in the tested dashboard.
 
 ## Manual installation
 
@@ -155,6 +155,8 @@ Search using any portion of an entity ID or friendly name, then select the actua
 
 ## Troubleshooting
 
+- Dashboard jumps back while scrolling, especially with the Account and Rewards cards stacked: edit the **Octopus Account** card, open **Layout**, turn off **Use recommended size** and **Fit height to content**, and leave **Full width** enabled. Choose enough grid rows for the whole card and chart. The author verified this workaround in a Sections dashboard after reproducing the issue on both iPhone and Mac. This is a per-dashboard setting; the update does not override existing card layouts.
+
 - Card not found: check the resource path, clear the browser cache and confirm only one resource is registered.
 - Account balance missing: enable the account balance sensor in the integration; check its actual state in Developer Tools → States.
 - Account history graph empty: configure a statement archive or choose an enabled balance events entity with transaction history.
@@ -170,7 +172,7 @@ Search using any portion of an entity ID or friendly name, then select the actua
 
 ## Testing and status
 
-Version 1.0.2 — mobile scroll stability and clearer account history setup. Local calculation, data-format, migration and rendering tests pass. The standalone preview uses simulated Home Assistant data. Initial live Home Assistant installation and desktop display checks have passed. The author verified live account and rewards display, direct debit calculation, and manual statement history on desktop. The author verified stable iPhone scrolling with four Account card instances on the test dashboard after the refresh change. Live transaction-history population remains unverified.
+Version 1.0.2 — mobile scroll stability and clearer account history setup. Local calculation, data-format, migration and rendering tests pass. The standalone preview uses simulated Home Assistant data. Initial live Home Assistant installation and desktop display checks have passed. The author verified live account and rewards display, direct debit calculation, and manual statement history on desktop. The author verified live statement and transaction balances, and stable scrolling after disabling Fit height to content on the Account card in the tested dashboard. The refresh guard is regression-tested; the layout workaround is documented separately.
 
 Run the dependency-free tests:
 
