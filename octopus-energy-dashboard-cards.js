@@ -1,4 +1,4 @@
-// Octopus Energy Dashboard Cards v1.0.1 — independently developed, read-only HA cards.
+// Octopus Energy Dashboard Cards v1.0.2 — independently developed, read-only HA cards.
 (() => {
 "use strict";
 const ACCOUNT="octopus-account-card", REWARDS="octoplus-rewards-card";
@@ -38,7 +38,7 @@ const parseHistory=raw=>{
 };
 const ACCOUNT_FIELDS=[
  ["balance_entity","Account balance (£)",["sensor","input_number"],true],
- ["transactions_entity","Recent account transactions (optional)",["event","sensor"],false],
+ ["transactions_entity","Account Balance Events (optional)",["event","sensor"],false],
 ];
 const REWARD_FIELDS=[
  ["points_entity","Octopoints balance",["sensor","input_number"],true],
@@ -188,6 +188,12 @@ class BaseCard extends HTMLElement{
  setConfig(c){this._config={...this.constructor.defaults,...c};this.render();}
  set hass(h){this._hass=h;this.render();}
  connectedCallback(){this.render();}
+ _setMarkup(markup){
+  if(this._lastMarkup===markup)return false;
+  this.shadowRoot.innerHTML=markup;
+  this._lastMarkup=markup;
+  return true;
+ }
  getGridOptions(){return {columns:12,rows:"auto",min_columns:6};}
  moreInfo(id){if(!id||!prop(this._hass.states,id))return;this.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:id},bubbles:true,composed:true}));}
 }
@@ -202,8 +208,8 @@ class AccountCard extends BaseCard{
   const account=`<div class="label">Account Balance</div><div class="big" style="color:${color}">${pounds(Math.abs(d.balance))}</div><div class="balance-status" style="--status:${color}">${d.status}</div>`;
   const balanceControl=prop(this._hass.states,c.balance_entity)?`<button class="more" aria-label="Account balance more information">${account}</button>`:account;
   const source=d.hasStatements&&d.hasTransactions?"Statement and transaction balances":d.hasStatements?"Statement balances":d.hasTransactions?"Recent transaction balances":"Reported balance";
-  this.shadowRoot.innerHTML=`<style>${STYLE}</style><ha-card>${header("mdi:wallet-outline",c.title||accountDefaults.title)}<div class="account-grid"><div>${balanceControl}</div><div><div class="label">Monthly Direct Debit</div><div class="big">${pounds(d.dd)}</div><div class="detail">${Number.isFinite(d.annual)?pounds(d.annual)+" annually":"Enter amount in card editor"}</div></div></div><div class="divider"></div><div class="label chart-title">Account Balance History</div>${d.historyError?'<div class="warning">Some statement rows are invalid. Use YYYY-MM-DD, amount.</div>':""}${accountChart(d)}<div class="chart-note"><span>${source}</span><span style="color:${d.live?color:GREY}">${d.live?"● Latest reported balance":"Awaiting balance data"}</span></div></ha-card>`;
-  this.shadowRoot.querySelector("button.more")?.addEventListener("click",()=>this.moreInfo(c.balance_entity));
+  const changed=this._setMarkup(`<style>${STYLE}</style><ha-card>${header("mdi:wallet-outline",c.title||accountDefaults.title)}<div class="account-grid"><div>${balanceControl}</div><div><div class="label">Monthly Direct Debit</div><div class="big">${pounds(d.dd)}</div><div class="detail">${Number.isFinite(d.annual)?pounds(d.annual)+" annually":"Enter amount in card editor"}</div></div></div><div class="divider"></div><div class="label chart-title">Account Balance History</div>${d.historyError?'<div class="warning">Some statement rows are invalid. Use YYYY-MM-DD, amount.</div>':""}${accountChart(d)}<div class="chart-note"><span>${source}</span><span style="color:${d.live?color:GREY}">${d.live?"● Latest reported balance":"Awaiting balance data"}</span></div></ha-card>`);
+  if(changed)this.shadowRoot.querySelector("button.more")?.addEventListener("click",()=>this.moreInfo(this._config.balance_entity));
  }
 }
 class RewardsCard extends BaseCard{
@@ -216,7 +222,7 @@ class RewardsCard extends BaseCard{
   if(!this._config||!this._hass)return;
   const c=this._config,now=new Date(),tz=this._hass.config?.time_zone,d=deriveRewards(this._hass.states,c,now,tz);
   const tokenDetail=Number.isFinite(d.legacyHours)?count(d.legacyHours)+" at 2 tokens/session (estimate)":"Token cost varies by event";
-  this.shadowRoot.innerHTML=`<style>${STYLE}</style><ha-card class="rewards">${header("mdi:gift-outline",c.title||rewardDefaults.title)}<div class="metric-grid">${metric("mdi:ticket-confirmation-outline",count(d.tokens),"Happy Hour Tokens",tokenDetail)}${metric("mdi:cash-multiple",count(d.points),"Octopoints Balance","")}${metric("mdi:lightning-bolt-outline",count(d.joinedCount),"Saving Sessions","Joined this month")}${metric("mdi:medal-outline",count(d.earned),"Points Earned",d.pending?"Reported this month · pending":"Reported this month")}</div>${eventRow("Saving Sessions","mdi:lightning-bolt-outline",PINK,d.saving,d.savingAvailable,"No joined Saving Session scheduled","saving",now,tz)}${eventRow("Weekend Happy Hour","mdi:power-plug-outline",GREEN,d.happy,d.powerAvailable,"No free hour booked","happy",now,tz)}${eventRow("Regional Power Up","mdi:battery-charging-outline",BLUE,d.regional,d.powerAvailable,"No regional Power Up scheduled","regional",now,tz)}</ha-card>`;
+  this._setMarkup(`<style>${STYLE}</style><ha-card class="rewards">${header("mdi:gift-outline",c.title||rewardDefaults.title)}<div class="metric-grid">${metric("mdi:ticket-confirmation-outline",count(d.tokens),"Happy Hour Tokens",tokenDetail)}${metric("mdi:cash-multiple",count(d.points),"Octopoints Balance","")}${metric("mdi:lightning-bolt-outline",count(d.joinedCount),"Saving Sessions","Joined this month")}${metric("mdi:medal-outline",count(d.earned),"Points Earned",d.pending?"Reported this month · pending":"Reported this month")}</div>${eventRow("Saving Sessions","mdi:lightning-bolt-outline",PINK,d.saving,d.savingAvailable,"No joined Saving Session scheduled","saving",now,tz)}${eventRow("Weekend Happy Hour","mdi:power-plug-outline",GREEN,d.happy,d.powerAvailable,"No free hour booked","happy",now,tz)}${eventRow("Regional Power Up","mdi:battery-charging-outline",BLUE,d.regional,d.powerAvailable,"No regional Power Up scheduled","regional",now,tz)}</ha-card>`);
  }
 }
 class Editor extends HTMLElement{
@@ -233,7 +239,7 @@ class Editor extends HTMLElement{
  render(){
   if(!this._config)return;
   const c=this._config,fields=this.constructor.fields;
-  const pickers=fields.map(([k,label,domains,req])=>`<div class="field"><label for="select-${k}">${ESC(label)}${req?" (required)":""}</label><input data-search="${k}" aria-label="Search ${ESC(label)}" placeholder="Search entity ID or friendly name" value="${ESC(this._search[k]||"")}"><select id="select-${k}" data-key="${k}">${this.options(k,domains,this._search[k])}</select></div>`).join("");
+  const pickers=fields.map(([k,label,domains,req])=>`<div class="field"><label for="select-${k}">${ESC(label)}${req?" (required)":""}</label><input data-search="${k}" aria-label="Search ${ESC(label)}" placeholder="Search entity ID or friendly name" value="${ESC(this._search[k]||"")}"><select id="select-${k}" data-key="${k}">${this.options(k,domains,this._search[k])}</select>${k==="transactions_entity"?'<p>Optional: enable Account Balance Events in the Octopus Energy integration (disabled by default). It provides up to 10 recent transactions. Leave blank if unavailable.</p>':""}</div>`).join("");
   const isAccount=this.constructor.kind===ACCOUNT;
   const history=typeof c.statement_history==="string"?c.statement_history:JSON.stringify(c.statement_history||[]);
   this.shadowRoot.innerHTML=`<style>:host{display:block;color:var(--primary-text-color);font-family:var(--primary-font-family,Roboto,sans-serif)}.field{display:grid;gap:6px;margin-bottom:14px}label{font-weight:600;font-size:14px}input,select,textarea{box-sizing:border-box;width:100%;min-width:0;background:var(--card-background-color,var(--primary-background-color,#fff));color:var(--primary-text-color,#222);border:1px solid var(--divider-color,#888);border-radius:6px;padding:10px;font:inherit}textarea{resize:vertical}p{font-size:12px;color:var(--secondary-text-color);margin:0 0 12px}</style><div class="field"><label for="title">Card title</label><input id="title" data-text="title" value="${ESC(c.title)}"></div><p>Search for a sensor or helper and select it in the dropdown. Select entities from the same Octopus account.</p>${pickers}${isAccount?`<div class="field"><label for="dd">Add direct debit amount here (£ per month)</label><input id="dd" type="number" min="0" step="0.01" placeholder="Enter monthly payment" value="${Number.isFinite(nonnegative(c.monthly_direct_debit))?ESC(c.monthly_direct_debit):""}"></div><div class="field"><label for="history">Statement balance history (optional)</label><textarea id="history" rows="5" data-text="statement_history" placeholder="YYYY-MM-DD, amount&#10;2026-01-15, -50.00&#10;2026-02-15, 25.00">${ESC(history)}</textarea><p>Enter dates and signed balances in GBP, one per line. Positive is credit, negative is debit. The latest reported balance is added automatically. History is stored in your dashboard configuration; this card does not send it elsewhere.</p></div>`:'<p>Prefer the newer Power Down event entity. Older Saving Session events are also supported. The legacy Happy Hours count is only a two-token estimate; actual booking costs vary.</p>'}`;

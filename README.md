@@ -39,7 +39,7 @@ The cards are read-only. They do not connect to Octopus directly, modify a direc
 4. Edit a dashboard and choose **Add card**.
 5. Add **Octopus Account** and/or **Octoplus Rewards**. Install the repository only once; both cards are provided by the same JavaScript resource.
 
-This is a custom repository, not currently listed in the default catalogue. The author has installed it in Home Assistant and confirmed that both cards display live account/rewards data. The account balance, direct debit, annual payment, manual statement history and live rewards have been checked. Mobile and optional transaction history testing remain pending.
+This is a custom repository, not currently listed in the default catalogue. The author has installed it in Home Assistant and confirmed that both cards display live account/rewards data. The account balance, direct debit, annual payment, manual statement history and live rewards have been checked. The author also verified live transaction-history display. During mobile and desktop scroll testing, a fixed-height Account card layout eliminated the observed scroll jumps in the tested dashboard.
 
 ## Manual installation
 
@@ -71,7 +71,7 @@ There are two optional ways to populate the chart:
 
    Positive amounts are credit; negative amounts are debit. The example values are fictional. Your private statement history is stored in your own dashboard configuration, not in this repository. To retain a permanent monthly statement history, append the closing balance and date when each new bill arrives. The current live balance always updates automatically and moves into the next month, but the card does not automatically save it as a new permanent monthly statement entry.
 
-2. Select the integration's optional account balance events entity (similar to `event.octopus_energy_a_example_account_balance_events`) if available. Its recent transaction list contains posted dates and reported `balance_after` values. The card uses the latest transaction balance for each date, and does not calculate or infer it from transaction amounts. This source currently provides a limited number of recent transactions rather than a complete statement archive. Enable the entity in the integration if necessary.
+2. To add recent transactions, open **Settings → Devices & services → Octopus Energy → Entities** and include disabled entities. Search for **Account Balance Events** and enable it (disabled by default in Octopus Energy integration v19.4.0). Once available, select it under **Account Balance Events (optional)** in the card editor. Its entity ID resembles `event.octopus_energy_a_example_account_balance_events`. The event exposes up to ten recent transactions, including the posted date and reported `balance_after` for each. The card uses those balances rather than calculating them from transaction amounts. Allow the integration to refresh; leave this field blank if the entity is unavailable. It is not a replacement for a complete statement archive.
 
 The chart combines these sources, gives manually entered statement data priority on matching dates, and adds the latest reported account balance on the current date. The graph is a visual connection of recorded snapshots, not a continuous measurement. It does not invent historic balances or extrapolate future savings. Data may lag behind transactions because the integration refreshes the balance periodically.
 
@@ -155,6 +155,8 @@ Search using any portion of an entity ID or friendly name, then select the actua
 
 ## Troubleshooting
 
+- Dashboard jumps back while scrolling, especially with the Account and Rewards cards stacked: edit the **Octopus Account** card, open **Layout**, turn off **Use recommended size** and **Fit height to content**, and leave **Full width** enabled. Choose enough grid rows for the whole card and chart. The author verified this workaround in a Sections dashboard after reproducing the issue on both iPhone and Mac. This is a per-dashboard setting; the update does not override existing card layouts.
+
 - Card not found: check the resource path, clear the browser cache and confirm only one resource is registered.
 - Account balance missing: enable the account balance sensor in the integration; check its actual state in Developer Tools → States.
 - Account history graph empty: configure a statement archive or choose an enabled balance events entity with transaction history.
@@ -170,7 +172,7 @@ Search using any portion of an entity ID or friendly name, then select the actua
 
 ## Testing and status
 
-Version 1.0.1 — UK HACS catalogue metadata update. Local calculation, data-format, migration and rendering tests pass. The standalone preview uses simulated Home Assistant data. Initial live Home Assistant installation and desktop display checks have passed. The author verified live account and rewards display, direct debit calculation, and manual statement history on desktop. Mobile and optional recent transaction history checks remain pending.
+Version 1.0.2 — mobile scroll stability and clearer account history setup. Local calculation, data-format, migration and rendering tests pass. The standalone preview uses simulated Home Assistant data. Initial live Home Assistant installation and desktop display checks have passed. The author verified live account and rewards display, direct debit calculation, and manual statement history on desktop. The author verified live statement and transaction balances, and stable scrolling after disabling Fit height to content on the Account card in the tested dashboard. The refresh guard is regression-tested; the layout workaround is documented separately.
 
 Run the dependency-free tests:
 
