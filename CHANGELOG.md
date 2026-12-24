@@ -2,10 +2,11 @@
 
 ## 1.0.2 — mobile scroll stability and setup guidance
 
-- Avoid replacing identical card markup during unrelated Home Assistant updates and unchanged Rewards refreshes, reducing mobile scroll jumps.
+- Avoid replacing identical card markup during unrelated Home Assistant updates and unchanged Rewards refreshes, avoiding unnecessary DOM updates.
 - Clarify the optional Account Balance Events entity, its disabled-by-default status and limited transaction history.
 - Add regression tests for unchanged and changed card data.
-- Author tested scrolling on iPhone with four Account card instances. No layout or calculation changes.
+- Document the fixed-height Account card workaround (disable recommended sizing and Fit height to content; keep full width). The author observed stable scrolling after applying it in the test dashboard.
+- Live statement and transaction balance display confirmed in the author's installation. No layout defaults or calculation changes.
 
 ## 1.0.1 — HACS catalogue preparation
 
