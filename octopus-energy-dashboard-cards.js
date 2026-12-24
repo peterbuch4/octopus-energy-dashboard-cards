@@ -188,6 +188,12 @@ class BaseCard extends HTMLElement{
  setConfig(c){this._config={...this.constructor.defaults,...c};this.render();}
  set hass(h){this._hass=h;this.render();}
  connectedCallback(){this.render();}
+ _setMarkup(markup){
+  if(this._lastMarkup===markup)return false;
+  this.shadowRoot.innerHTML=markup;
+  this._lastMarkup=markup;
+  return true;
+ }
  getGridOptions(){return {columns:12,rows:"auto",min_columns:6};}
  moreInfo(id){if(!id||!prop(this._hass.states,id))return;this.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:id},bubbles:true,composed:true}));}
 }
@@ -202,8 +208,8 @@ class AccountCard extends BaseCard{
   const account=`<div class="label">Account Balance</div><div class="big" style="color:${color}">${pounds(Math.abs(d.balance))}</div><div class="balance-status" style="--status:${color}">${d.status}</div>`;
   const balanceControl=prop(this._hass.states,c.balance_entity)?`<button class="more" aria-label="Account balance more information">${account}</button>`:account;
   const source=d.hasStatements&&d.hasTransactions?"Statement and transaction balances":d.hasStatements?"Statement balances":d.hasTransactions?"Recent transaction balances":"Reported balance";
-  this.shadowRoot.innerHTML=`<style>${STYLE}</style><ha-card>${header("mdi:wallet-outline",c.title||accountDefaults.title)}<div class="account-grid"><div>${balanceControl}</div><div><div class="label">Monthly Direct Debit</div><div class="big">${pounds(d.dd)}</div><div class="detail">${Number.isFinite(d.annual)?pounds(d.annual)+" annually":"Enter amount in card editor"}</div></div></div><div class="divider"></div><div class="label chart-title">Account Balance History</div>${d.historyError?'<div class="warning">Some statement rows are invalid. Use YYYY-MM-DD, amount.</div>':""}${accountChart(d)}<div class="chart-note"><span>${source}</span><span style="color:${d.live?color:GREY}">${d.live?"● Latest reported balance":"Awaiting balance data"}</span></div></ha-card>`;
-  this.shadowRoot.querySelector("button.more")?.addEventListener("click",()=>this.moreInfo(c.balance_entity));
+  const changed=this._setMarkup(`<style>${STYLE}</style><ha-card>${header("mdi:wallet-outline",c.title||accountDefaults.title)}<div class="account-grid"><div>${balanceControl}</div><div><div class="label">Monthly Direct Debit</div><div class="big">${pounds(d.dd)}</div><div class="detail">${Number.isFinite(d.annual)?pounds(d.annual)+" annually":"Enter amount in card editor"}</div></div></div><div class="divider"></div><div class="label chart-title">Account Balance History</div>${d.historyError?'<div class="warning">Some statement rows are invalid. Use YYYY-MM-DD, amount.</div>':""}${accountChart(d)}<div class="chart-note"><span>${source}</span><span style="color:${d.live?color:GREY}">${d.live?"● Latest reported balance":"Awaiting balance data"}</span></div></ha-card>`);
+  if(changed)this.shadowRoot.querySelector("button.more")?.addEventListener("click",()=>this.moreInfo(this._config.balance_entity));
  }
 }
 class RewardsCard extends BaseCard{
@@ -216,7 +222,7 @@ class RewardsCard extends BaseCard{
   if(!this._config||!this._hass)return;
   const c=this._config,now=new Date(),tz=this._hass.config?.time_zone,d=deriveRewards(this._hass.states,c,now,tz);
   const tokenDetail=Number.isFinite(d.legacyHours)?count(d.legacyHours)+" at 2 tokens/session (estimate)":"Token cost varies by event";
-  this.shadowRoot.innerHTML=`<style>${STYLE}</style><ha-card class="rewards">${header("mdi:gift-outline",c.title||rewardDefaults.title)}<div class="metric-grid">${metric("mdi:ticket-confirmation-outline",count(d.tokens),"Happy Hour Tokens",tokenDetail)}${metric("mdi:cash-multiple",count(d.points),"Octopoints Balance","")}${metric("mdi:lightning-bolt-outline",count(d.joinedCount),"Saving Sessions","Joined this month")}${metric("mdi:medal-outline",count(d.earned),"Points Earned",d.pending?"Reported this month · pending":"Reported this month")}</div>${eventRow("Saving Sessions","mdi:lightning-bolt-outline",PINK,d.saving,d.savingAvailable,"No joined Saving Session scheduled","saving",now,tz)}${eventRow("Weekend Happy Hour","mdi:power-plug-outline",GREEN,d.happy,d.powerAvailable,"No free hour booked","happy",now,tz)}${eventRow("Regional Power Up","mdi:battery-charging-outline",BLUE,d.regional,d.powerAvailable,"No regional Power Up scheduled","regional",now,tz)}</ha-card>`;
+  this._setMarkup(`<style>${STYLE}</style><ha-card class="rewards">${header("mdi:gift-outline",c.title||rewardDefaults.title)}<div class="metric-grid">${metric("mdi:ticket-confirmation-outline",count(d.tokens),"Happy Hour Tokens",tokenDetail)}${metric("mdi:cash-multiple",count(d.points),"Octopoints Balance","")}${metric("mdi:lightning-bolt-outline",count(d.joinedCount),"Saving Sessions","Joined this month")}${metric("mdi:medal-outline",count(d.earned),"Points Earned",d.pending?"Reported this month · pending":"Reported this month")}</div>${eventRow("Saving Sessions","mdi:lightning-bolt-outline",PINK,d.saving,d.savingAvailable,"No joined Saving Session scheduled","saving",now,tz)}${eventRow("Weekend Happy Hour","mdi:power-plug-outline",GREEN,d.happy,d.powerAvailable,"No free hour booked","happy",now,tz)}${eventRow("Regional Power Up","mdi:battery-charging-outline",BLUE,d.regional,d.powerAvailable,"No regional Power Up scheduled","regional",now,tz)}</ha-card>`);
  }
 }
 class Editor extends HTMLElement{
