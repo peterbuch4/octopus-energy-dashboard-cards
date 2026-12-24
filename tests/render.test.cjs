@@ -34,6 +34,8 @@ const editor=account.constructor.getConfigElement();
 editor.setConfig({balance_entity:"sensor.test",monthly_direct_debit:0,statement_history:'2026-01-01, -23.45'});
 editor.hass={states:{"sensor.test":{state:"0",attributes:{friendly_name:"Test balance"}},"sensor.other":{state:"1",attributes:{friendly_name:"<img onerror=alert(1)>"}}}};
 assert.ok(editor.shadowRoot.innerHTML.includes("Add direct debit amount here"));
+assert.ok(editor.shadowRoot.innerHTML.includes("Account Balance Events (optional)"));
+assert.ok(editor.shadowRoot.innerHTML.includes("disabled by default"));
 assert.ok(editor.shadowRoot.innerHTML.includes("2026-01-01, -23.45"));
 assert.ok(editor.shadowRoot.innerHTML.includes("sensor.other"));
 assert.ok(!editor.shadowRoot.innerHTML.includes("<img onerror"));
