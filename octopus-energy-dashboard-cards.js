@@ -1,4 +1,4 @@
-// Octopus Energy Dashboard Cards v1.0.2 — independently developed, read-only HA cards.
+// Octopus Energy Dashboard Cards v1.0.3 — independently developed, read-only HA cards.
 (() => {
 "use strict";
 const ACCOUNT="octopus-account-card", REWARDS="octoplus-rewards-card";
@@ -46,14 +46,17 @@ const REWARD_FIELDS=[
  ["legacy_hours_entity","Legacy Happy Hours estimate (optional)",["sensor","input_number"],false],
  ["saving_events_entity","Power Down / Saving Session events",["event","sensor"],false],
  ["power_events_entity","Power Up / Happy Hour events",["event","sensor"],false],
+ ["electricity_spins_entity","Wheel of Fortune electricity spins (optional, auto-detected)",["sensor"],false],
+ ["gas_spins_entity","Wheel of Fortune gas spins (optional, auto-detected)",["sensor"],false],
 ];
 const accountDefaults={title:"Octopus Account",balance_entity:"",transactions_entity:"",monthly_direct_debit:null,statement_history:""};
-const rewardDefaults={title:"Octoplus Rewards",points_entity:"",tokens_entity:"",legacy_hours_entity:"",saving_events_entity:"",power_events_entity:""};
+const rewardDefaults={title:"Octoplus Rewards",points_entity:"",tokens_entity:"",legacy_hours_entity:"",saving_events_entity:"",power_events_entity:"",electricity_spins_entity:"",gas_spins_entity:""};
+const accountId=id=>String(id??"").match(/^(?:sensor|event)\.octopus_energy_(.+?)_(?:account_balance(?:_events)?|octoplus_(?:points|weekend_happy_hours|weekend_happy_hour_tokens|power_down_events|saving_session_events|power_up_events|free_electricity_session_events)|wheel_of_fortune_spins_(?:electricity|gas))$/)?.[1];
 function autoConfig(states,kind){
   const keys=Object.keys(states||{}), accounts=new Set();
   for(const id of keys){
-    const m=id.match(/^(?:sensor|event)\.octopus_energy_(.+?)_(?:account_balance(?:_events)?|octoplus_(?:points|weekend_happy_hours|weekend_happy_hour_tokens|power_down_events|saving_session_events|power_up_events|free_electricity_session_events))$/);
-    if(m)accounts.add(m[1]);
+    const account=accountId(id);
+    if(account)accounts.add(account);
   }
   const prefix=accounts.size===1?[...accounts][0]:null;
   const pick=(domain,suffix)=>prefix&&keys.includes(domain+".octopus_energy_"+prefix+"_"+suffix)?domain+".octopus_energy_"+prefix+"_"+suffix:"";
@@ -62,7 +65,8 @@ function autoConfig(states,kind){
     points_entity:pick("sensor","octoplus_points"),tokens_entity:pick("sensor","octoplus_weekend_happy_hour_tokens"),
     legacy_hours_entity:pick("sensor","octoplus_weekend_happy_hours"),
     saving_events_entity:pick("event","octoplus_power_down_events")||pick("event","octoplus_saving_session_events"),
-    power_events_entity:pick("event","octoplus_power_up_events")||pick("event","octoplus_free_electricity_session_events")};
+    power_events_entity:pick("event","octoplus_power_up_events")||pick("event","octoplus_free_electricity_session_events"),
+    electricity_spins_entity:pick("sensor","wheel_of_fortune_spins_electricity"),gas_spins_entity:pick("sensor","wheel_of_fortune_spins_gas")};
 }
 function deriveAccount(states,c,now=new Date(),tz){
   const balance=numeric(state(states,c.balance_entity)), dd=nonnegative(c.monthly_direct_debit);
@@ -94,6 +98,23 @@ function nextEvent(list,now){
     return active(a)-active(b)||timeValue(a.start)-timeValue(b.start);
   })[0]||null;
 }
+function wheelSpins(states,c){
+  // Existing dashboards already select reward entities: keep automatic detection on that same account.
+  const configured=new Set(REWARD_FIELDS.map(([key])=>accountId(c[key])).filter(Boolean));
+  const discovered=new Set(Object.keys(states||{}).map(accountId).filter(Boolean));
+  const accounts=configured.size?configured:discovered;
+  const prefix=accounts.size===1?[...accounts][0]:null;
+  const resolve=fuel=>{
+    const explicit=c[fuel+"_spins_entity"];
+    if(explicit)return explicit;
+    const id=prefix?"sensor.octopus_energy_"+prefix+"_wheel_of_fortune_spins_"+fuel:"";
+    return prop(states,id)?id:"";
+  };
+  const read=id=>{const n=nonnegative(state(states,id));return Number.isSafeInteger(n)?n:NaN;};
+  const electricityId=resolve("electricity"),gasId=resolve("gas");
+  const electricity=read(electricityId),gas=read(gasId);
+  return {electricity,gas,electricityId,gasId,visible:!!(electricityId||gasId),total:Number.isFinite(electricity)&&Number.isFinite(gas)?electricity+gas:NaN};
+}
 function deriveRewards(states,c,now=new Date(),tz){
   const points=nonnegative(state(states,c.points_entity));
   const hoursEntity=prop(states,c.legacy_hours_entity);
@@ -110,7 +131,7 @@ function deriveRewards(states,c,now=new Date(),tz){
   const monthly=uniq(joined).filter(e=>monthKey(new Date(e.start),tz)===monthKey(now,tz));
   const recorded=monthly.map(e=>nonnegative(e.rewarded_octopoints)).filter(Number.isFinite);
   const earned=savingAvailable?recorded.reduce((a,b)=>a+b,0):NaN;
-  return {points,tokens,legacyHours,savingAvailable,powerAvailable,joinedCount:savingAvailable?monthly.length:NaN,earned,
+  return {points,tokens,legacyHours,wheel:wheelSpins(states,c),savingAvailable,powerAvailable,joinedCount:savingAvailable?monthly.length:NaN,earned,
     pending:monthly.length>recorded.length,
     saving:nextEvent(joined,now),
     happy:nextEvent(events.filter(e=>e.code===null),now),
@@ -165,12 +186,24 @@ ha-card.rewards{padding:14px;background:radial-gradient(circle at top left,rgba(
 .metric-label{font-size:11px;font-weight:600;color:#d8bfd2;margin-top:4px}.metric-detail{font-size:10px;color:#9aa0a6;margin-top:3px}
 .event-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px;margin-top:7px;border-radius:12px;border:1px solid color-mix(in srgb,var(--event-color) 21%,transparent);background:rgba(20,26,46,.85)}
 .event-row ha-icon{width:20px;height:20px;--mdc-icon-size:20px;color:var(--event-color)}.event-name{font-size:14px;font-weight:700;color:var(--event-color)}.event-detail{font-size:11px;line-height:15px;color:#b8bfc9;margin-top:3px}.event-status{font-size:10px;font-weight:800;color:var(--event-status);white-space:nowrap}
+.wheel{margin-top:7px;padding:10px;border:1px solid rgba(255,90,165,.30);border-radius:12px;background:rgba(20,26,46,.85)}
+.wheel-title{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#ff79b8;font-size:14px;font-weight:700;margin-bottom:8px}
+.wheel-total{font-size:11px;color:#81c995;text-align:right}
+.wheel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.wheel-fuel{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.05);font-size:12px;color:#d8bfd2}
+.wheel-count{font-size:18px;color:#fff;font-weight:800;font-variant-numeric:tabular-nums}
 .more{border:0;background:none;color:inherit;text-align:left;padding:0;width:100%;font:inherit;cursor:pointer}.more:focus-visible{outline:2px solid #ff79b8;outline-offset:3px;border-radius:3px}
 @container(max-width:350px){.big{font-size:clamp(21px,8cqw,30px)}.metric-value{font-size:23px}.event-row{gap:6px;padding:9px}.event-name{font-size:13px}.event-status{font-size:9px}.balance-chart{max-height:none}}
 @container(max-width:260px){.account-grid{grid-template-columns:1fr}.account-grid>div+div{padding:10px 0 0;border-left:0;border-top:1px solid rgba(255,255,255,.12)}.event-row{grid-template-columns:20px minmax(0,1fr)}.event-status{grid-column:2}}
 `;
 const header=(icon,title)=>`<div class="header"><ha-icon icon="${icon}"></ha-icon><span>${ESC(title)}</span></div>`;
 const metric=(icon,value,label,detail)=>`<div class="metric"><ha-icon icon="${icon}"></ha-icon><div class="metric-value">${ESC(value)}</div><div class="metric-label">${ESC(label)}</div>${detail?`<div class="metric-detail">${ESC(detail)}</div>`:""}</div>`;
+function wheelRow(w){
+  if(!w.visible)return "";
+  const fuel=(label,id,value)=>id?`<div class="wheel-fuel"><span>${label}</span><span class="wheel-count">${count(value)}</span></div>`:"";
+  const total=Number.isFinite(w.total)?count(w.total)+(w.total===1?" spin available":" spins available"):"";
+  return `<section class="wheel" aria-label="Wheel of Fortune remaining spins"><div class="wheel-title"><span>Wheel of Fortune</span><span class="wheel-total">${total}</span></div><div class="wheel-grid">${fuel("Electricity",w.electricityId,w.electricity)}${fuel("Gas",w.gasId,w.gas)}</div></section>`;
+}
 function eventRow(name,icon,colour,event,available,empty,kind,now,tz){
   let status=available?"NO SESSION":"NO DATA",detail=available?empty:"Awaiting Octopus data",statusColour=GREY,extra="";
   if(event){
@@ -222,7 +255,7 @@ class RewardsCard extends BaseCard{
   if(!this._config||!this._hass)return;
   const c=this._config,now=new Date(),tz=this._hass.config?.time_zone,d=deriveRewards(this._hass.states,c,now,tz);
   const tokenDetail=Number.isFinite(d.legacyHours)?count(d.legacyHours)+" at 2 tokens/session (estimate)":"Token cost varies by event";
-  this._setMarkup(`<style>${STYLE}</style><ha-card class="rewards">${header("mdi:gift-outline",c.title||rewardDefaults.title)}<div class="metric-grid">${metric("mdi:ticket-confirmation-outline",count(d.tokens),"Happy Hour Tokens",tokenDetail)}${metric("mdi:cash-multiple",count(d.points),"Octopoints Balance","")}${metric("mdi:lightning-bolt-outline",count(d.joinedCount),"Saving Sessions","Joined this month")}${metric("mdi:medal-outline",count(d.earned),"Points Earned",d.pending?"Reported this month · pending":"Reported this month")}</div>${eventRow("Saving Sessions","mdi:lightning-bolt-outline",PINK,d.saving,d.savingAvailable,"No joined Saving Session scheduled","saving",now,tz)}${eventRow("Weekend Happy Hour","mdi:power-plug-outline",GREEN,d.happy,d.powerAvailable,"No free hour booked","happy",now,tz)}${eventRow("Regional Power Up","mdi:battery-charging-outline",BLUE,d.regional,d.powerAvailable,"No regional Power Up scheduled","regional",now,tz)}</ha-card>`);
+  this._setMarkup(`<style>${STYLE}</style><ha-card class="rewards">${header("mdi:gift-outline",c.title||rewardDefaults.title)}<div class="metric-grid">${metric("mdi:ticket-confirmation-outline",count(d.tokens),"Happy Hour Tokens",tokenDetail)}${metric("mdi:cash-multiple",count(d.points),"Octopoints Balance","")}${metric("mdi:lightning-bolt-outline",count(d.joinedCount),"Saving Sessions","Joined this month")}${metric("mdi:medal-outline",count(d.earned),"Points Earned",d.pending?"Reported this month · pending":"Reported this month")}</div>${eventRow("Saving Sessions","mdi:lightning-bolt-outline",PINK,d.saving,d.savingAvailable,"No joined Saving Session scheduled","saving",now,tz)}${eventRow("Weekend Happy Hour","mdi:power-plug-outline",GREEN,d.happy,d.powerAvailable,"No free hour booked","happy",now,tz)}${eventRow("Regional Power Up","mdi:battery-charging-outline",BLUE,d.regional,d.powerAvailable,"No regional Power Up scheduled","regional",now,tz)}${wheelRow(d.wheel)}</ha-card>`);
  }
 }
 class Editor extends HTMLElement{
@@ -253,6 +286,6 @@ class AccountEditor extends Editor{static defaults=accountDefaults;static kind=A
 class RewardsEditor extends Editor{static defaults=rewardDefaults;static kind=REWARDS;static fields=REWARD_FIELDS;}
 for(const [tag,cls] of [[ACCOUNT,AccountCard],[REWARDS,RewardsCard],[ACCOUNT+"-editor",AccountEditor],[REWARDS+"-editor",RewardsEditor]])if(!customElements.get(tag))customElements.define(tag,cls);
 window.customCards=window.customCards||[];
-for(const item of [{type:ACCOUNT,name:"Octopus Account",description:"Account balance, direct debit and balance history.",preview:true},{type:REWARDS,name:"Octoplus Rewards",description:"Octopoints, Happy Hour tokens and energy events.",preview:true}])if(!window.customCards.some(c=>c.type===item.type))window.customCards.push(item);
+for(const item of [{type:ACCOUNT,name:"Octopus Account",description:"Account balance, direct debit and balance history.",preview:true},{type:REWARDS,name:"Octoplus Rewards",description:"Octopoints, Happy Hour tokens, energy events and Wheel of Fortune spins.",preview:true}])if(!window.customCards.some(c=>c.type===item.type))window.customCards.push(item);
 if(typeof module!=="undefined"&&module.exports)module.exports={deriveAccount,deriveRewards,parseHistory,autoConfig,nextEvent,dateKey,monthKey,accountChart,numeric};
 })();
