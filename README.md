@@ -3,7 +3,7 @@
 Two independent Home Assistant dashboard cards in a single installation, using a pink and dark-navy design. No Button Card or additional frontend plugins are required.
 
 - **Octopus Account** — current credit/debit balance, manual monthly direct debit, annual payment total and balance history.
-- **Octoplus Rewards** — points, Happy Hour tokens, joined Saving Sessions/Power Down events, recorded points and upcoming or active events.
+- **Octoplus Rewards** — points, Happy Hour tokens, joined Saving Sessions/Power Down events, recorded points, upcoming or active events and available Wheel of Fortune spins.
 
 Download the [standalone preview](preview.html) and open it in your browser for an illustrative demonstration of both cards and their configuration editors. All example values are fictional.
 
@@ -126,6 +126,8 @@ Replace the example entity IDs, debit amount and statement dates/values. Leave u
 | Legacy Happy Hours estimate (optional) | `_octoplus_weekend_happy_hours` |
 | Power Down / Saving Session events | `_octoplus_power_down_events` or legacy `_octoplus_saving_session_events` |
 | Power Up / Happy Hour events | `_octoplus_power_up_events` |
+| Wheel of Fortune electricity spins (optional) | `_wheel_of_fortune_spins_electricity` |
+| Wheel of Fortune gas spins (optional) | `_wheel_of_fortune_spins_gas` |
 
 Choose entities from your own account. The card uses the joined events (not invitations) to count sessions by the month of their start and sum reported awarded points. Figures reflect events retained by the integration, not a separate permanent rewards ledger. Pending or unreconciled rewards can cause totals to change.
 
@@ -134,6 +136,10 @@ The card chooses an ongoing event before the next future event. It distinguishes
 Select the newer Power Down events entity when available. The Saving Session event entity is supported for older installations. The token sensor is preferred; the old Happy Hours sensor can provide an optional two-token-per-session estimate or a token-balance attribute. Actual booking token costs can vary, so the card does not present a fixed number of available bookings.
 
 Saving Session reward rates are displayed using the reported points per kWh and Octopus's current standard conversion of 800 points to £1 (points divided by eight gives pence). Missing reward rates are not displayed as zero.
+
+### Wheel of Fortune
+
+The Rewards card displays the remaining electricity and gas spins when the Octopus Energy integration exposes the corresponding sensors. Existing configurations automatically detect the sensors from the selected account, or from the only discovered account. If detection is ambiguous, select the two sensors manually in the visual editor. Numeric zero means no spins remain; a dash means the sensor has no usable state. A combined total is shown only if both counts are known. The section is hidden when neither sensor is present or configured. The card remains read-only.
 
 ### Example YAML
 
@@ -145,6 +151,8 @@ tokens_entity: sensor.octopus_energy_a_example_octoplus_weekend_happy_hour_token
 saving_events_entity: event.octopus_energy_a_example_octoplus_power_down_events
 power_events_entity: event.octopus_energy_a_example_octoplus_power_up_events
 legacy_hours_entity: ""
+electricity_spins_entity: sensor.octopus_energy_a_example_wheel_of_fortune_spins_electricity
+gas_spins_entity: sensor.octopus_energy_a_example_wheel_of_fortune_spins_gas
 ```
 
 If you have an older integration, select the existing legacy Saving Session events entity. Disable or leave unused fields blank.
@@ -172,7 +180,7 @@ Search using any portion of an entity ID or friendly name, then select the actua
 
 ## Testing and status
 
-Version 1.0.2 — mobile scroll stability and clearer account history setup. Local calculation, data-format, migration and rendering tests pass. The standalone preview uses simulated Home Assistant data. Initial live Home Assistant installation and desktop display checks have passed. The author verified live account and rewards display, direct debit calculation, and manual statement history on desktop. The author verified live statement and transaction balances, and stable scrolling after disabling Fit height to content on the Account card in the tested dashboard. The refresh guard is regression-tested; the layout workaround is documented separately.
+Version 1.0.3 — adds automatic Wheel of Fortune spin counts to the Rewards card, retaining the v1.0.2 mobile scroll stability and account history improvements. Local calculation, data-format, migration and rendering tests pass. The standalone preview uses simulated Home Assistant data. Initial live Home Assistant installation and desktop display checks have passed. The author verified live account and rewards display, direct debit calculation, and manual statement history on desktop. The author verified live statement and transaction balances, and stable scrolling after disabling Fit height to content on the Account card in the tested dashboard. The refresh guard is regression-tested; the layout workaround is documented separately.
 
 Run the dependency-free tests:
 
