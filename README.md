@@ -19,7 +19,7 @@ Illustrative images using fictional account balances, rewards and event dates; t
 
 ### Octoplus Rewards
 
-<img src="docs/rewards-preview.svg" alt="Octoplus Rewards card showing points, tokens, energy events, two electricity spins, one gas spin and an available Scratchcard using example data" width="440">
+<img src="docs/rewards-preview.png" alt="Octoplus Rewards card showing points, tokens, energy events, two electricity spins, one gas spin and an available Scratchcard using example data" width="440">
 
 ## Requirements
 
