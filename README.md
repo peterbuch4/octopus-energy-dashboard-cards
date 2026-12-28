@@ -15,11 +15,11 @@ Illustrative images using fictional account balances, rewards and event dates; t
 
 ### Octopus Account
 
-<img src="docs/account-preview.png" alt="Octopus Account card showing credit balance, monthly direct debit and account balance history" width="560">
+![Octopus Account card showing credit balance, monthly direct debit and account balance history](https://raw.githubusercontent.com/peterbuch4/octopus-energy-dashboard-cards/main/docs/account-preview.png)
 
 ### Octoplus Rewards
 
-<img src="docs/rewards-preview.png" alt="Octoplus Rewards card showing points, tokens, energy events, two electricity spins, one gas spin and an available Scratchcard using example data" width="440">
+![Octoplus Rewards card showing points, tokens, energy events, two electricity spins, one gas spin and an available Scratchcard using example data](https://raw.githubusercontent.com/peterbuch4/octopus-energy-dashboard-cards/main/docs/rewards-preview.png)
 
 ## Requirements
 
