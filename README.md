@@ -29,17 +29,18 @@ Illustrative images using fictional account balances, rewards and event dates; t
 
 The cards are read-only. They do not connect to Octopus directly, modify a direct debit, redeem points, book sessions, or control any energy devices.
 
-## Install via Home Assistant Marketplace (HACS custom repository)
+## Install via Home Assistant Marketplace (HACS)
 
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=peterbuch4&repository=octopus-energy-dashboard-cards&category=plugin)
 
-1. Open Marketplace (HACS) in Home Assistant and choose **Custom repositories**.
-2. Add `https://github.com/peterbuch4/octopus-energy-dashboard-cards` as a **Dashboard** repository.
-3. Download the repository and refresh your browser/dashboard.
-4. Edit a dashboard and choose **Add card**.
-5. Add **Octopus Account** and/or **Octoplus Rewards**. Install the repository only once; both cards are provided by the same JavaScript resource.
+This repository is included in the default HACS catalogue. No custom repository needs to be added.
 
-This is a custom repository, not currently listed in the default catalogue. The author has installed it in Home Assistant and confirmed that both cards display live account/rewards data. The account balance, direct debit, annual payment, manual statement history and live rewards have been checked. The author also verified live transaction-history display. During mobile and desktop scroll testing, a fixed-height Account card layout eliminated the observed scroll jumps in the tested dashboard.
+1. Open Home Assistant Marketplace (HACS) and search for **Octopus Energy Dashboard Cards**, or use the button above.
+2. Download the repository and refresh your browser/dashboard.
+3. Edit a dashboard and choose **Add card**.
+4. Add **Octopus Account** and/or **Octoplus Rewards**. Install the repository only once; both cards are provided by the same JavaScript resource.
+
+The author has installed it in Home Assistant and confirmed that both cards display live account/rewards data. The account balance, direct debit, annual payment, manual statement history and live rewards have been checked. The author also verified live transaction-history display. During mobile and desktop scroll testing, a fixed-height Account card layout eliminated the observed scroll jumps in the tested dashboard.
 
 ## Manual installation
 
