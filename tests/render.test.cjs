@@ -17,6 +17,14 @@ assert.equal(account.shadowRoot.writes,initialAccountWrites,"Unrelated updates m
 account.hass={states:{"sensor.test":{state:"43.50"}},config:{time_zone:"Europe/London"}};
 assert.equal(account.shadowRoot.writes,initialAccountWrites+1);
 assert.ok(account.shadowRoot.innerHTML.includes("£43.50"));
+// Unrelated state changes must not rebuild the card.
+const before=account.shadowRoot.innerHTML;account.shadowRoot.innerHTML="kept";
+account.hass={states:{"sensor.test":account._hass.states["sensor.test"],"light.kitchen":{state:"on"}},config:{time_zone:"Europe/London"}};
+assert.equal(account.shadowRoot.innerHTML,"kept");
+account.hass={states:{"sensor.test":{state:"-12.00"}},config:{time_zone:"Europe/London"}};
+assert.ok(account.shadowRoot.innerHTML.includes("IN DEBIT"));
+account.setConfig({balance_entity:"sensor.test",statement_history:"2025-01-01, 10\nbad row"});
+assert.ok(account.shadowRoot.innerHTML.includes("statement row 2."));
 const reward=new (registry.get("octoplus-rewards-card"))();
 reward.setConfig({points_entity:"sensor.points",tokens_entity:"sensor.tokens"});
 reward.hass={states:{"sensor.points":{state:"1250"},"sensor.tokens":{state:"6"}},config:{}};
@@ -52,6 +60,17 @@ assert.ok(reward.shadowRoot.innerHTML.includes("Gas: —"));
 reward.hass={states:{...spinStates,[sCard]:{state:"on"}},config:{}};
 assert.ok(reward.shadowRoot.innerHTML.includes("Available now"));
 assert.ok(reward.shadowRoot.innerHTML.includes('href="https://octopus.energy/dashboard/"'));
+// Auto-discovered reward sensors can appear or change with other selected states held constant.
+const autoReward=new (registry.get("octoplus-rewards-card"))();
+autoReward.setConfig({points_entity:"sensor.octopus_energy_a_example_octoplus_points"});
+const stablePoints={state:"100"};
+const autoStates={"sensor.octopus_energy_a_example_octoplus_points":stablePoints};
+autoReward.hass={states:autoStates,config:{}};
+autoReward.hass={states:{...autoStates,[eSpin]:{state:"1"},[gSpin]:{state:"2"},[sCard]:{state:"off"}},config:{}};
+assert.ok(autoReward.shadowRoot.innerHTML.includes("3 spins available"));
+autoReward.hass={states:{...autoStates,[eSpin]:{state:"0"},[gSpin]:{state:"2"},[sCard]:{state:"on"}},config:{}};
+assert.ok(autoReward.shadowRoot.innerHTML.includes("2 spins available"));
+assert.ok(autoReward.shadowRoot.innerHTML.includes("Available now"));
 const editor=account.constructor.getConfigElement();
 editor.setConfig({balance_entity:"sensor.test",monthly_direct_debit:0,statement_history:'2026-01-01, -23.45'});
 editor.hass={states:{"sensor.test":{state:"0",attributes:{friendly_name:"Test balance"}},"sensor.other":{state:"1",attributes:{friendly_name:"<img onerror=alert(1)>"}}}};
@@ -61,6 +80,11 @@ assert.ok(editor.shadowRoot.innerHTML.includes("disabled by default"));
 assert.ok(editor.shadowRoot.innerHTML.includes("2026-01-01, -23.45"));
 assert.ok(editor.shadowRoot.innerHTML.includes("sensor.other"));
 assert.ok(!editor.shadowRoot.innerHTML.includes("<img onerror"));
+// The config echo from Home Assistant does not rebuild the editor.
+let events=0;editor.dispatchEvent=()=>{events++;};editor.update("title","Mine");
+editor.shadowRoot.innerHTML="kept";editor.shadowRoot.children=[1];editor.setConfig({...editor._config});
+assert.equal(events,1);assert.equal(editor.shadowRoot.innerHTML,"kept");
+editor.setConfig({...editor._config,title:"Changed elsewhere"});assert.notEqual(editor.shadowRoot.innerHTML,"kept");
 const rewardEditor=reward.constructor.getConfigElement();
 rewardEditor.setConfig({points_entity:"sensor.points"});
 rewardEditor.hass={states:{"sensor.points":{state:"20",attributes:{friendly_name:"Points"}}}};
