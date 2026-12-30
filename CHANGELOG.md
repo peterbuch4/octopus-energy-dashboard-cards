@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.6 — community fixes and rendering improvements
 
 - Fix joined regional Power Ups being shown as Weekend Happy Hours. The integration reports every session joined through Octoplus with no event code, so a code-less session now counts as a Weekend Happy Hour only on a Saturday or Sunday when it doesn't overlap a coded regional session.
 - Skip unnecessary renders on unrelated Home Assistant state changes while retaining automatic reward sensor discovery, date changes, timed reward refreshes and the existing unchanged-markup guard.
@@ -10,6 +10,10 @@
 - Stop the configuration editor rebuilding itself, and losing focus, after each change.
 - Fix a stack overflow in `dateKey` for invalid dates.
 - Thanks to Dom (@mimikm) for the original fixes in PR #1. Existing Wheel of Fortune, Scratchcard and mobile scroll fixes retained.
+
+## 1.0.5 — HACS README compatibility
+
+- Convert screenshots to standard Markdown image links (documentation only).
 
 ## 1.0.2 — mobile scroll stability and setup guidance
 

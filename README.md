@@ -183,7 +183,7 @@ Search using any portion of an entity ID or friendly name, then select the actua
 
 ## Testing and status
 
-Version 1.0.3 — adds automatic Wheel of Fortune spin counts and Scratchcard availability to the Rewards card, retaining the v1.0.2 mobile scroll stability and account history improvements. Local calculation, data-format, migration and rendering tests pass. The standalone preview uses simulated Home Assistant data. Initial live Home Assistant installation and desktop display checks have passed. The author verified live account and rewards display, direct debit calculation, and manual statement history on desktop. The author verified live statement and transaction balances, and stable scrolling after disabling Fit height to content on the Account card in the tested dashboard. The refresh guard is regression-tested; the layout workaround is documented separately.
+Version 1.0.6 integrates community fixes from Dom (@mimikm), retaining Wheel of Fortune, Scratchcard, and mobile scroll stability. Local calculation and rendering suites pass. Live Home Assistant beta checks confirmed the account balance, recent transaction graph, direct debit calculation, rewards display, and iPhone scrolling. Power Up classification uses an event-code and date heuristic; live verification with future booked events remains outstanding. The standalone preview uses simulated Home Assistant data. The fixed-height Account card workaround remains documented separately.
 
 Run the dependency-free tests:
 
